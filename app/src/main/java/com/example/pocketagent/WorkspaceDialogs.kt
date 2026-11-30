@@ -760,7 +760,7 @@ object WorkspaceDialogs {
             }
         }
 
-        val receiveBtn = primaryFilledButton(
+        val receiveBtn = pillButton(
             activity,
             palette,
             "Listen & Receive Notes (30s)",

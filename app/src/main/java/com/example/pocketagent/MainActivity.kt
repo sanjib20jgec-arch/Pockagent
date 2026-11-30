@@ -190,13 +190,13 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
     private var idleUnloadRunnable: Runnable? = null
     private var pendingAnswerToSave: String? = null
     private val sessionStore by lazy { SessionStore(SessionStore.defaultDir(filesDir), vaultCipher = HardwareVaultCipher) }
-    private val userMemoryStore by lazy { UserMemoryStore(UserMemoryStore.defaultDir(filesDir)) }
-    private val notesStore by lazy { PersonalNotesStore(PersonalNotesStore.defaultDir(filesDir)) }
+    private val userMemoryStore by lazy { UserMemoryStore(UserMemoryStore.defaultDir(filesDir), vaultCipher = HardwareVaultCipher) }
+    private val notesStore by lazy { PersonalNotesStore(PersonalNotesStore.defaultDir(filesDir), vaultCipher = HardwareVaultCipher) }
     private val projectStore by lazy { ProjectStore(ProjectStore.defaultDir(filesDir)) }
     private val modelLibraryStore by lazy { ModelLibraryStore(ModelLibraryStore.defaultDir(filesDir)) }
-    private val artifactStore by lazy { ArtifactStore(ArtifactStore.defaultDir(filesDir)) }
-    private val documentVault by lazy { DocumentVault(DocumentVault.defaultDir(filesDir)) }
+    private val artifactStore by lazy { ArtifactStore(ArtifactStore.defaultDir(filesDir), vaultCipher = HardwareVaultCipher) }
     private val localFtsIndex by lazy { LocalFtsIndex(this) }
+    private val documentVault by lazy { DocumentVault(DocumentVault.defaultDir(filesDir), ftsIndex = localFtsIndex) }
     private val slideDrawer by lazy { ClaudeSlideDrawer(this) }
     private var activeProjectId: String? = null
     private var isAgentModeEnabled: Boolean = false
@@ -657,7 +657,7 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
         }
         val trustBadge = styledText(
             context = this,
-            text = "v2.0 · 100% Offline",
+            text = "v2.0.1 · 100% Offline",
             sizeSp = 11.5f,
             color = palette.teal,
             bold = true,
@@ -1775,7 +1775,7 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                 artifactCount = artCount,
                 activeModelLabel = modelLabel,
                 activeBackendLabel = backendLabel,
-                appVersionLabel = "v2.0 · Offline",
+                appVersionLabel = "v2.0.1 · Offline",
             ),
             palette = palette,
             callbacks = DrawerCallbacks(

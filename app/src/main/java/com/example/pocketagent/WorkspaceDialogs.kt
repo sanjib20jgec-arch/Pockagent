@@ -565,7 +565,18 @@ object WorkspaceDialogs {
             textSize = 14f
             styleEditText(this, palette)
         }
-        dialogView.addView(searchBox, marginBottom(activity, 12))
+        dialogView.addView(searchBox, marginBottom(activity, 8))
+
+        val btBtn = secondaryOutlineButton(
+            activity,
+            palette,
+            "Bluetooth Offline Peer Share",
+            accessibilityLabel = "Send or receive notes via offline Bluetooth",
+            compact = true,
+        ) {
+            showBluetoothPeerShareDialog(activity, palette, notesStore)
+        }
+        dialogView.addView(btBtn, marginBottom(activity, 10))
 
         val listContainer = column(activity)
         val scroll = ScrollView(activity).apply {
@@ -688,6 +699,99 @@ object WorkspaceDialogs {
                 }
                 activity.startActivity(Intent.createChooser(shareIntent, "Export Notes"))
             }
+            .setNegativeButton("Close", null)
+            .create()
+        showStyledAlertDialog(dialog, palette)
+    }
+
+    private fun showBluetoothPeerShareDialog(
+        activity: Activity,
+        palette: UiPalette,
+        notesStore: PersonalNotesStore,
+    ) {
+        val body = styleDialogContainer(activity, palette, paddingDp = 16)
+        val statusLabel = styledText(
+            activity,
+            "Transfer exported notes offline over paired Bluetooth RFCOMM (zero internet).",
+            12.5f,
+            palette.muted,
+        )
+        body.addView(statusLabel, marginBottom(activity, 10))
+
+        val devices = OfflinePeerShareManager.listPairedDeviceNames(activity)
+        if (devices.isEmpty()) {
+            body.addView(
+                styledText(
+                    activity,
+                    "No paired Bluetooth devices found or Bluetooth permission not granted. Pair the other phone in Android Bluetooth settings first.",
+                    12.5f,
+                    palette.warningInk,
+                ),
+                marginBottom(activity, 10),
+            )
+        } else {
+            for ((name, address) in devices.take(6)) {
+                val btn = secondaryOutlineButton(
+                    activity,
+                    palette,
+                    "Send Notes -> $name",
+                    accessibilityLabel = "Send notes over Bluetooth to $name",
+                    compact = true,
+                ) {
+                    val payload = notesStore.exportNotesAsMarkdown()
+                    if (payload.isBlank()) {
+                        Toast.makeText(activity, "No notes to send.", Toast.LENGTH_SHORT).show()
+                        return@secondaryOutlineButton
+                    }
+                    statusLabel.text = "Sending notes to $name…"
+                    Thread {
+                        val res = OfflinePeerShareManager.sendPayloadToDevice(activity, address, payload)
+                        activity.runOnUiThread {
+                            val msg = res.fold(
+                                onSuccess = { bytes -> "Sent $bytes bytes to $name." },
+                                onFailure = { err -> "Send failed: ${err.message ?: "Bluetooth error"}" },
+                            )
+                            statusLabel.text = msg
+                            Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+                        }
+                    }.start()
+                }
+                body.addView(btn, marginBottom(activity, 6))
+            }
+        }
+
+        val receiveBtn = primaryFilledButton(
+            activity,
+            palette,
+            "Listen & Receive Notes (30s)",
+            accessibilityLabel = "Listen for incoming offline Bluetooth notes",
+        ) {
+            statusLabel.text = "Listening for incoming Bluetooth connection (up to 30s)…"
+            Thread {
+                val res = OfflinePeerShareManager.receiveSinglePayload(activity, timeoutMs = 30_000)
+                activity.runOnUiThread {
+                    res.fold(
+                        onSuccess = { incoming ->
+                            try {
+                                notesStore.createNote("Bluetooth Received Note", incoming.take(8_000))
+                                statusLabel.text = "Received and saved note (${incoming.length} chars)."
+                                Toast.makeText(activity, "Received note saved!", Toast.LENGTH_LONG).show()
+                            } catch (e: Exception) {
+                                statusLabel.text = "Received data, but save failed: ${e.message}"
+                            }
+                        },
+                        onFailure = { err ->
+                            statusLabel.text = "Receive failed: ${err.message ?: "timeout/permission"}"
+                        },
+                    )
+                }
+            }.start()
+        }
+        body.addView(receiveBtn, marginBottom(activity, 6))
+
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("Bluetooth Offline Share")
+            .setView(body)
             .setNegativeButton("Close", null)
             .create()
         showStyledAlertDialog(dialog, palette)
@@ -1175,6 +1279,7 @@ object WorkspaceDialogs {
         showStyledAlertDialog(dialog, palette)
     }
 
+
     /**
      * Displays the Artifact Vault dialog for previewing, exporting, and deleting saved HTML and
      * code artifacts.
@@ -1273,4 +1378,5 @@ object WorkspaceDialogs {
             .create()
         showStyledAlertDialog(dialog, palette)
     }
+
 }

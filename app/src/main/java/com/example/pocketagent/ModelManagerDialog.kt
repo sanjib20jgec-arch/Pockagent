@@ -163,6 +163,18 @@ object ModelManagerDialog {
                 setPadding(0, 0, 0, dp(activity, 6))
             },
         )
+        val govSnapshot = DeviceResourceGovernor.snapshot(activity, getMaxOutputTokens())
+        infoCard.addView(
+            styledText(
+                activity,
+                "Thermal & RAM Governor: ${govSnapshot.summary}",
+                11.5f,
+                if (govSnapshot.shouldWarnThermal) palette.warningInk else palette.teal,
+                true,
+            ).apply {
+                setPadding(0, 0, 0, dp(activity, 6))
+            },
+        )
         infoCard.addView(
             styledText(
                 activity,

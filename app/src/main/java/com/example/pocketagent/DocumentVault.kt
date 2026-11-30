@@ -9,7 +9,10 @@ import java.io.File
  * - 100% offline, zero network calls, zero telemetry.
  * - Max [MAX_DOCUMENTS] documents, text capped at [MAX_TEXT_CHARS] chars per doc.
  */
-class DocumentVault(val baseDir: File) {
+class DocumentVault(
+    val baseDir: File,
+    private val ftsIndex: LocalFtsIndex? = null,
+) {
 
     companion object {
         const val MAX_DOCUMENTS = 30
@@ -54,6 +57,7 @@ class DocumentVault(val baseDir: File) {
         )
         all.add(doc)
         JsonArrayFileStore.writeAtomic(indexFile, File(baseDir, "doc_vault.tmp"), encodeJson(all))
+        try { ftsIndex?.upsertDocument(doc.id, doc.name, doc.extractedText) } catch (_: Exception) {}
         return doc
     }
 
@@ -61,6 +65,7 @@ class DocumentVault(val baseDir: File) {
     fun removeDocument(id: String): Boolean {
         val all = loadAll().toMutableList()
         return if (all.removeAll { it.id == id }) {
+            try { ftsIndex?.removeDocument(id) } catch (_: Exception) {}
             JsonArrayFileStore.writeAtomic(indexFile, File(baseDir, "doc_vault.tmp"), encodeJson(all))
         } else {
             false
@@ -83,10 +88,18 @@ class DocumentVault(val baseDir: File) {
         }
         if (allChunks.isEmpty()) return emptyList()
 
+        val ftsHits = try { ftsIndex?.search(query, limit = topK).orEmpty() } catch (_: Exception) { emptyList() }
         val index = OfflineKeywordIndex(allChunks)
         val bm25Hits = index.search(query, topK = topK, requirePositiveScore = true)
         val chosen = if (bm25Hits.isNotEmpty()) {
             bm25Hits
+        } else if (ftsHits.isNotEmpty()) {
+            val ftsDocIds = ftsHits.map { it.docId }.toSet()
+            all.filter { it.id in ftsDocIds }
+                .flatMap { doc ->
+                    DocumentChunker.chunkText(doc.extractedText, source = doc.name, chunkSize = 550, chunkOverlap = 100).take(2)
+                }
+                .take(topK)
         } else {
             val queryTokens = OfflineKeywordIndex.tokenize(query)
                 .filter { it.length >= 3 && it !in OfflineKeywordIndex.STOP_WORDS }

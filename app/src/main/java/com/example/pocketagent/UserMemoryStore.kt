@@ -18,6 +18,7 @@ import java.util.UUID
 class UserMemoryStore(
     val baseDir: File,
     private val maxMemories: Int = MAX_MEMORIES,
+    private val vaultCipher: VaultCipher? = null,
 ) {
     companion object {
         const val MAX_MEMORIES = 60
@@ -80,7 +81,7 @@ class UserMemoryStore(
             return emptyList()
         }
         return try {
-            val json = memoriesFile.readText(Charsets.UTF_8)
+            val json = JsonArrayFileStore.readText(memoriesFile, vaultCipher)
             parseMemoriesJson(json)
         } catch (_: Exception) {
             emptyList()
@@ -185,19 +186,8 @@ class UserMemoryStore(
         }
         val tempFile = File(baseDir, "$MEMORIES_FILE_NAME$TEMP_FILE_SUFFIX")
         val json = serializeMemoriesJson(memories)
-
-        try {
-            tempFile.writeText(json, Charsets.UTF_8)
-            if (!tempFile.renameTo(memoriesFile)) {
-                memoriesFile.delete()
-                if (!tempFile.renameTo(memoriesFile)) {
-                    tempFile.copyTo(memoriesFile, overwrite = true)
-                    tempFile.delete()
-                }
-            }
-        } catch (e: Exception) {
-            tempFile.delete()
-            throw IOException("Failed to write user memories atomically: ${e.message}", e)
+        if (!JsonArrayFileStore.writeAtomic(memoriesFile, tempFile, json, vaultCipher)) {
+            throw IOException("Failed to write user memories atomically.")
         }
     }
 

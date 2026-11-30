@@ -17,6 +17,7 @@ import java.util.UUID
 class PersonalNotesStore(
     val baseDir: File,
     private val maxNotes: Int = MAX_NOTES,
+    private val vaultCipher: VaultCipher? = null,
 ) {
     companion object {
         const val MAX_NOTES = 200
@@ -71,7 +72,7 @@ class PersonalNotesStore(
             return emptyList()
         }
         return try {
-            val json = notesFile.readText(Charsets.UTF_8)
+            val json = JsonArrayFileStore.readText(notesFile, vaultCipher)
             parseNotesJson(json).sortedWith(
                 compareByDescending<PersonalNote> { it.isPinned }
                     .thenByDescending { it.updatedAt }
@@ -201,19 +202,8 @@ class PersonalNotesStore(
         }
         val tempFile = File(baseDir, "$NOTES_FILE_NAME$TEMP_FILE_SUFFIX")
         val json = serializeNotesJson(notes)
-
-        try {
-            tempFile.writeText(json, Charsets.UTF_8)
-            if (!tempFile.renameTo(notesFile)) {
-                notesFile.delete()
-                if (!tempFile.renameTo(notesFile)) {
-                    tempFile.copyTo(notesFile, overwrite = true)
-                    tempFile.delete()
-                }
-            }
-        } catch (e: Exception) {
-            tempFile.delete()
-            throw IOException("Failed to write personal notes atomically: ${e.message}", e)
+        if (!JsonArrayFileStore.writeAtomic(notesFile, tempFile, json, vaultCipher)) {
+            throw IOException("Failed to write personal notes atomically.")
         }
     }
 

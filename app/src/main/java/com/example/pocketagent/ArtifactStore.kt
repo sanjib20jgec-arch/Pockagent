@@ -10,7 +10,10 @@ import java.util.UUID
  * - 100% offline, zero telemetry, atomic writes via [JsonArrayFileStore].
  * - Max [MAX_ARTIFACTS] artifacts, max [MAX_CODE_CHARS] per artifact code.
  */
-class ArtifactStore(val baseDir: File) {
+class ArtifactStore(
+    val baseDir: File,
+    private val vaultCipher: VaultCipher? = null,
+) {
 
     companion object {
         const val MAX_ARTIFACTS = 100
@@ -43,7 +46,7 @@ class ArtifactStore(val baseDir: File) {
     fun loadAll(): List<Artifact> {
         if (!file.exists()) return emptyList()
         return try {
-            JsonArrayFileStore.splitObjects(file.readText(Charsets.UTF_8))
+            JsonArrayFileStore.splitObjects(JsonArrayFileStore.readText(file, vaultCipher))
                 .mapNotNull(::parseArtifact)
                 .sortedByDescending { it.updatedAt }
         } catch (_: Exception) {
@@ -66,14 +69,14 @@ class ArtifactStore(val baseDir: File) {
             if (all.size >= MAX_ARTIFACTS) return false
             all.add(sanitized)
         }
-        return JsonArrayFileStore.writeAtomic(file, File(baseDir, "artifacts.tmp"), encodeJson(all))
+        return JsonArrayFileStore.writeAtomic(file, File(baseDir, "artifacts.tmp"), encodeJson(all), vaultCipher)
     }
 
     @Synchronized
     fun delete(id: String): Boolean {
         val all = loadAll().toMutableList()
         return if (all.removeAll { it.id == id }) {
-            JsonArrayFileStore.writeAtomic(file, File(baseDir, "artifacts.tmp"), encodeJson(all))
+            JsonArrayFileStore.writeAtomic(file, File(baseDir, "artifacts.tmp"), encodeJson(all), vaultCipher)
         } else {
             false
         }
